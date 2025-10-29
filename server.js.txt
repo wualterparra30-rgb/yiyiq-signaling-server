@@ -1,0 +1,47 @@
+import { WebSocketServer } from "ws";
+
+const PORT = process.env.PORT || 3001;
+const wss = new WebSocketServer({ port: PORT });
+
+const rooms = new Map();
+
+wss.on("connection", (ws) => {
+  console.log("🔗 Nuevo cliente conectado");
+  let currentRoom = null;
+
+  ws.on("message", (data) => {
+    try {
+      const message = JSON.parse(data.toString());
+
+      if (message.type === "join") {
+        currentRoom = message.liveId;
+        if (!rooms.has(currentRoom)) rooms.set(currentRoom, new Set());
+        rooms.get(currentRoom).add(ws);
+        console.log(`📺 Cliente unido a live: ${currentRoom}`);
+      }
+
+      if (currentRoom && rooms.has(currentRoom)) {
+        rooms.get(currentRoom).forEach((client) => {
+          if (client !== ws && client.readyState === 1) client.send(data);
+        });
+      }
+    } catch (err) {
+      console.error("❌ Error procesando mensaje:", err);
+    }
+  });
+
+  ws.on("close", () => {
+    if (currentRoom && rooms.has(currentRoom)) {
+      rooms.get(currentRoom).delete(ws);
+      if (rooms.get(currentRoom).size === 0) rooms.delete(currentRoom);
+    }
+  });
+});
+
+setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1) ws.ping();
+  });
+}, 30000);
+
+console.log(`✅ Signaling server running on port ${PORT}`);
