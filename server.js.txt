@@ -1,47 +1,26 @@
-import { WebSocketServer } from "ws";
+// server.js
+const express = require("express");
+const http = require("http");
+const { Server } = require("socket.io");
+require("dotenv").config();
 
-const PORT = process.env.PORT || 3001;
-const wss = new WebSocketServer({ port: PORT });
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+  },
+});
 
-const rooms = new Map();
+io.on("connection", (socket) => {
+  console.log("Usuario conectado:", socket.id);
 
-wss.on("connection", (ws) => {
-  console.log("🔗 Nuevo cliente conectado");
-  let currentRoom = null;
-
-  ws.on("message", (data) => {
-    try {
-      const message = JSON.parse(data.toString());
-
-      if (message.type === "join") {
-        currentRoom = message.liveId;
-        if (!rooms.has(currentRoom)) rooms.set(currentRoom, new Set());
-        rooms.get(currentRoom).add(ws);
-        console.log(`📺 Cliente unido a live: ${currentRoom}`);
-      }
-
-      if (currentRoom && rooms.has(currentRoom)) {
-        rooms.get(currentRoom).forEach((client) => {
-          if (client !== ws && client.readyState === 1) client.send(data);
-        });
-      }
-    } catch (err) {
-      console.error("❌ Error procesando mensaje:", err);
-    }
-  });
-
-  ws.on("close", () => {
-    if (currentRoom && rooms.has(currentRoom)) {
-      rooms.get(currentRoom).delete(ws);
-      if (rooms.get(currentRoom).size === 0) rooms.delete(currentRoom);
-    }
+  socket.on("disconnect", () => {
+    console.log("Usuario desconectado:", socket.id);
   });
 });
 
-setInterval(() => {
-  wss.clients.forEach((ws) => {
-    if (ws.readyState === 1) ws.ping();
-  });
-}, 30000);
-
-console.log(`✅ Signaling server running on port ${PORT}`);
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Servidor corriendo en el puerto ${PORT}`);
+});
